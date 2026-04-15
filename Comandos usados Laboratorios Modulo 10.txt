@@ -1,0 +1,240 @@
+==============================
+PRACTICA MÓDULO 10: VOIP - ISSABEL + ASTERISK
+==============================
+
+==================================================
+PARTE A: CREACIÓN DE VM EN DIGITALOCEAN
+==================================================
+
+[Crear Droplet]
+- Sistema: Rocky Linux 8
+- Agregar clave SSH
+- Copiar IP pública
+
+[Conectarse por SSH]
+ssh root@IP_PUBLICA
+
+
+==================================================
+PARTE B: INSTALACIÓN DE ISSABEL
+==================================================
+
+(YA EN ROCKY LINUX)
+[Actualizar sistema]
+dnf update -y
+
+[Instalar wget]
+dnf install -y wget
+
+[Descargar instalador]
+wget http://repo.issabel.org/issabel4-netinstall.sh
+
+o
+
+wget https://psychz.dl.sourceforge.net/project/issabelpbx/Issabel%205/issabel5-netinstall.sh?viasf=1
+
+[Ejecutar instalación]
+bash issabel4-netinstall.sh
+
+ o
+
+bash issabel5-netinstall.sh\?viasf\=1
+
+chmod +x issabel_install.sh
+./issabel_install.sh
+
+[Acceder vía navegador]
+http://IP_PUBLICA
+
+==================================================
+PARTE C: VERIFICAR ASTERISK Y SIP
+==================================================
+
+[Entrar a consola de Asterisk]
+asterisk -rvvv
+
+[Ver extensiones]
+sip show peers
+
+==================================================
+PARTE D: CONFIGURAR PUERTO SIP
+==================================================
+
+[Ver puertos activos]
+netstat -unlp | grep asterisk
+
+(Se detectó que Asterisk usa múltiples puertos, incluyendo 5060)
+
+PROBLEMA DETECTADO:
+El puerto 5060 estaba bloqueado externamente
+
+SOLUCIÓN:
+Usar puerto alternativo → 5070
+
+==================================================
+PARTE E: CONFIGURAR ASTERISK (PUERTO 5070)
+==================================================
+
+[Editar configuración SIP]
+vi /etc/asterisk/sip_general_custom.conf
+
+AGREGAR:
+
+externip=TU_IP_PUBLICA
+bindport=5070
+bindaddr=0.0.0.0
+
+nat=force_rport,comedia
+qualify=yes
+directmedia=no
+
+localnet=10.0.0.0/255.0.0.0
+localnet=192.168.0.0/255.255.0.0
+
+[Reiniciar Asterisk]
+asterisk -rx "core restart now"
+
+==================================================
+PARTE F: CREAR EXTENSIONES EN ISSABEL
+==================================================
+
+[Entrar al panel web]
+PBX → Extensions → Add SIP Extension
+
+-------------------------
+EXTENSION 101
+-------------------------
+User Extension: 101
+Display Name: 101
+Secret: 123456
+
+Opciones:
+NAT: YES
+Host: dynamic
+Type: friend
+Can Reinvite: NO
+
+-------------------------
+EXTENSION 102
+-------------------------
+User Extension: 102
+Display Name: 102
+Secret: 123456
+
+Opciones:
+NAT: YES
+Host: dynamic
+Type: friend
+Can Reinvite: NO
+
+[Guardar cambios]
+Apply Config
+
+==================================================
+PARTE G: CONFIGURAR SOFTPHONES
+==================================================
+
+========================
+MICROSIP (PC)
+========================
+
+Account name: 101
+SIP server: IP_PUBLICA:5070
+Username: 101
+Domain: IP_PUBLICA
+Password: 123456
+Transport: UDP
+
+========================
+ZOIPER (CELULAR)
+========================
+
+User: 102
+Password: 123456
+Host: IP_PUBLICA
+Port: 5070
+Transport: UDP
+
+==================================================
+PARTE H: VERIFICAR REGISTRO
+==================================================
+
+[En servidor]
+asterisk -rvvv
+sip show peers
+
+
+==================================================
+PARTE I: PRUEBA DE LLAMADAS
+==================================================
+
+[Desde MicroSIP]
+Llamar a: 102
+
+[Desde Zoiper]
+Responder llamada
+
+RESULTADO:
+✔ Llamada establecida
+✔ Audio funcional en ambos sentidos
+
+
+==================================================
+PARTE J: DEBUG (SI HAY ERRORES)
+==================================================
+
+[Activar debug SIP]
+sip set debug on
+
+[Ver tráfico SIP]
+(Debería aparecer REGISTER)
+
+SI NO APARECE NADA:
+→ Problema de red / puerto bloqueado
+
+
+==================================================
+RESULTADO FINAL
+==================================================
+
+✔ Asterisk funcionando correctamente
+✔ Extensiones registradas (OK)
+✔ Comunicación entre softphones
+✔ Audio bidireccional
+✔ Problema de red solucionado usando puerto 5070
+
+
+==================================================
+CONCLUSION
+==================================================
+
+El puerto SIP estándar (5060) estaba bloqueado, lo que impedía el registro de los clientes.
+Se solucionó configurando un puerto alternativo (5070), permitiendo así la comunicación
+correcta entre los dispositivos y el funcionamiento completo del sistema VoIP.
+
+
+
+
+
+========================================
+PROBLEMAS CON SSH
+========================================
+
+ERROR:
+Connection timed out
+
+CAUSA:
+Puerto 22 bloqueado (firewall)
+
+SOLUCIÓN:
+
+[Acceder desde consola web de DigitalOcean]
+
+Permitir SSH:
+iptables -I INPUT -p tcp --dport 22 -j ACCEPT
+
+Guardar reglas:
+iptables-save > /etc/sysconfig/iptables
+
+Reiniciar SSH:
+systemctl restart sshd
